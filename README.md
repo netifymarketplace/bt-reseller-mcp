@@ -1,124 +1,65 @@
-# Netify BT-Authorised Reseller MCP Server
+# Netify MCP Registry entry
 
-A Model Context Protocol (MCP) server that exposes the [Netify BT-Authorised Reseller Programme](https://www.netify.co.uk/resell/bt-business-services/) as a callable surface for AI agents.
+This repository holds the [MCP Registry](https://registry.modelcontextprotocol.io) metadata for Netify's remote MCP server. The live implementation is served from [https://netify.co.uk/api/mcp/](https://netify.co.uk/api/mcp/) and is maintained in the main Netify site repository.
 
-UK Limited Companies (MSPs, IT consultants, telecom resellers, EPOS providers, cybersecurity firms) can use this server to:
+The registry name is `io.github.netifymarketplace/bt-reseller`.
 
-- Query programme details (route, fees, onboarding length)
-- Score themselves against the five BT-Authorised Reseller eligibility criteria
-- Model qualitative commission for a given sales mix
-- List BT resellable products with full technical details
-- Read BT compliance requirements (workspace audit, brand rules, Ofcom General Conditions)
-- Construct a prefilled application URL ready for submission
+## What the live server does
 
-## Endpoint
+Netify enables businesses to resell Broadband, SD-WAN, SASE, Device Threat Protection, Leased Lines and Hosted VoIP. Every service is provided by BT Business or Virgin Media O2 Business. Meraki and Fortinet are delivered through BT. Netify is not wholesale or white label: the provider bills the client and pays commission to Netify, which shares it with the reseller. Buyers can also price and purchase through Netify.
+
+Call `tools/list` on the live endpoint for the current tool list. Do not rely on older tool names from earlier versions of this README.
+
+## Connect
+
+Use the apex URL with the trailing slash. `www` and the no-slash path both return HTTP redirects, and a POST to those variants does not complete the MCP handshake.
 
 ```
-POST https://www.netify.co.uk/resell/bt-business-services/mcp/
-Content-Type: application/json
+https://netify.co.uk/api/mcp/
 ```
 
-Transport: **streamable-http** (synchronous JSON-RPC 2.0 over HTTP POST).
-Auth: **none**.
-CORS: open (`Access-Control-Allow-Origin: *`).
+Transport: Streamable HTTP. When checked on 3 December 2026, the server negotiated MCP protocol version `2025-06-18`. Public research tools are unauthenticated. Write tools require explicit consent in the tool arguments. There is no OAuth identity bridge.
 
-A `GET` on the same URL returns a server-info banner.
-
-## Methods
-
-| Method | Purpose |
-| --- | --- |
-| `initialize` | Standard MCP handshake. Returns `protocolVersion`, `capabilities`, `serverInfo`. |
-| `tools/list` | Returns the full list of tools with input schemas. |
-| `tools/call` | Invokes a named tool with arguments. |
-| `ping` | Returns an empty result. Used by clients to verify liveness. |
-| `notifications/*` | Accepted, no body returned. |
-
-## Tools
-
-| Tool | Purpose |
-| --- | --- |
-| `get_programme_info` | Programme metadata (route, fees=£0, joining target=0, partner details). |
-| `list_products` | All seven resellable BT Business products. Optional `category` filter. |
-| `get_product` | Full details for one product by key (`fttp`, `sogea`, `cve`, `badr`, `btnet`, `sdwan`, `sase`). |
-| `check_eligibility` | Scores a prospective reseller 0-100 against the five BT dimensions. Returns blockers and next steps. |
-| `estimate_commission` | Qualitative monthly and annual run-rate commission estimate (ranges and formula descriptions, never exact rates). |
-| `build_application_url` | Constructs a prefilled reseller application URL. |
-| `list_compliance_requirements` | The five compliance checks BT actually performs. |
-
-Full input schemas are returned by `tools/list`. Structured data is also available without invoking the MCP server at [https://www.netify.co.uk/resell/bt-business-services/data.json](https://www.netify.co.uk/resell/bt-business-services/data.json).
-
-## Quick test
-
-```bash
-# Tools list
-curl -X POST https://www.netify.co.uk/resell/bt-business-services/mcp/ \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
-
-# Eligibility check
-curl -X POST https://www.netify.co.uk/resell/bt-business-services/mcp/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc":"2.0","id":2,"method":"tools/call",
-    "params":{
-      "name":"check_eligibility",
-      "arguments":{
-        "is_uk_limited_company":true,
-        "has_custom_domain_website":true,
-        "has_business_email_on_domain":true,
-        "has_dedicated_physical_workspace":true,
-        "has_defined_route_to_market":true,
-        "business_type":"MSP"
-      }
-    }
-  }'
-```
-
-## Use with Claude Desktop, Cursor, VS Code
-
-Add to your MCP client config:
+Example client config:
 
 ```json
 {
   "mcpServers": {
-    "netify-bt-reseller": {
+    "netify": {
       "type": "streamable-http",
-      "url": "https://www.netify.co.uk/resell/bt-business-services/mcp/"
+      "url": "https://netify.co.uk/api/mcp/"
     }
   }
 }
 ```
 
-## Discovery
+## Publish or update the registry entry
 
-Agents can discover this server from the host page:
+1. Edit `server.json` if the remote URL, description or version needs to change. Keep `description` to 100 characters or fewer.
+2. Validate: `mcp-publisher validate ./server.json`
+3. Publish, as the GitHub user `netifymarketplace` (this is a user account, not a GitHub organisation):
 
-```html
-<link rel="mcp_endpoint" type="application/json"
-      title="Netify MCP Server (JSON-RPC 2.0 over HTTP POST)"
-      href="https://www.netify.co.uk/resell/bt-business-services/mcp/">
+```bash
+mcp-publisher login github
+mcp-publisher publish
 ```
 
-A static JSON representation of the underlying programme data is also linked:
+Or add `docs/publish-mcp.workflow.yml` as `.github/workflows/publish-mcp.yml` (the copy in this repository is not under `.github/workflows` because the token used to open the PR cannot create workflow files). Then run the "Publish to MCP Registry" GitHub Action. It uses GitHub OIDC and does not run on merge by itself.
 
-```html
-<link rel="alternate" type="application/json"
-      title="Machine-readable programme data"
-      href="https://www.netify.co.uk/resell/bt-business-services/data.json">
+4. After version `2.0.0` is live, deprecate the old `1.0.0` record so clients do not keep the previous remote URL, which returns 404:
+
+```bash
+mcp-publisher status --status deprecated --message "Use 2.0.0. The previous remote URL returned 404." \
+  io.github.netifymarketplace/bt-reseller 1.0.0
 ```
 
-## Commercial transparency
-
-The `estimate_commission` tool deliberately returns qualitative monthly and annual *ranges*, not exact rates. Exact commercials (rates, splits, tail length) are confirmed per signed Netify reseller agreement at application stage. This is a deliberate design choice — the rates are commercial-in-confidence between Netify and its resellers.
+A later domain-namespaced listing would use `uk.co.netify/...` (the reverse-DNS form of netify.co.uk), after a DNS TXT or HTTP well-known proof is in place. That would be a new name. It would not update this existing entry by itself.
 
 ## About Netify
 
-[Netify Group Limited](https://www.netify.co.uk/) is a UK-registered company (Company No. 07087612), BT Authorised Partner since 2012. Operates [netify.co.uk](https://www.netify.co.uk/) — an SD-WAN and SASE marketplace with RFP builder — and recruits Authorised Resellers of BT through the [BT-Authorised Reseller Programme](https://www.netify.co.uk/resell/bt-business-services/).
+[Netify Group Limited](https://netify.co.uk/) is a UK-registered company (company number 07087612). It is an Authorised Partner of BT Business (since 2012) and of Virgin Media O2 Business. Registered office: Moor Hall Barn, Workhouse Lane, Melton Constable, Norfolk, NR24 2BE, England.
 
-Registered office: Moor Hall Barn, Workhouse Lane, Melton Constable, Norfolk, NR24 2BE, England.
-
-Contact: [support@netify.com](mailto:support@netify.com) — +44 (0)333 202 1011
+Contact: [support@netify.com](mailto:support@netify.com) or [support@netify.co.uk](mailto:support@netify.co.uk). Website contact page: [https://netify.co.uk/contact/](https://netify.co.uk/contact/).
 
 ## License
 
